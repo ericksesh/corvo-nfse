@@ -168,8 +168,17 @@ function dpsIssuedAt(snapshot: {
   createdAt: Date;
   scheduledFor?: Date | null;
 }): Date {
-  return snapshot.scheduledFor ?? snapshot.createdAt;
+  if (snapshot.scheduledFor) return snapshot.scheduledFor;
+  // Local patch (Calisto): the Sefin clock runs a few seconds behind and rejects a dhEmi later than
+  // its processing time (E0008). An invoice sent right after creation hits that, so dhEmi goes back
+  // DHEMI_SAFETY_MS, without crossing to the previous day in São Paulo (the competence stays valid).
+  const created = new Date(snapshot.createdAt);
+  const back = new Date(created.getTime() - DHEMI_SAFETY_MS);
+  const day = (d: Date) => DateTime.fromJSDate(d, { zone: 'America/Sao_Paulo' }).toISODate();
+  if (day(back) === day(created)) return back;
+  return DateTime.fromJSDate(created, { zone: 'America/Sao_Paulo' }).startOf('day').toJSDate();
 }
+const DHEMI_SAFETY_MS = 2 * 60_000;
 
 @Injectable()
 export class NfseWorkflowService {
