@@ -13,7 +13,8 @@ const COL_W = 5.09;
 const FULL_W = 20.4;
 const PAGE_W = 21;
 const PAGE_H = 29.7;
-const BOTTOM = 29.4;
+// Fork Calisto: 0.9 cm reserved at the bottom for the footer with the logo (was 29.4).
+const BOTTOM = 28.5;
 const ROW_H = 0.63;
 const PAD = 0.1;
 const SHADE = '#f4f6f5';
@@ -30,6 +31,7 @@ const ASSETS = join(__dirname, 'assets');
 const FONT_REGULAR = join(ASSETS, 'LiberationSans-Regular.ttf');
 const FONT_BOLD = join(ASSETS, 'LiberationSans-Bold.ttf');
 const LOGO = readFileSync(join(ASSETS, 'nfse-logo.png'));
+const BRAND_LOGO = readFileSync(join(ASSETS, 'calisto-logo.png'));
 
 type Doc = InstanceType<typeof PDFDocument>;
 
@@ -280,9 +282,33 @@ function drawWatermark(doc: Doc, text: string): void {
   doc.restore();
 }
 
-/** Name printed in the DANFSe footer and PDF metadata (fork Calisto: DANFSE_BRAND, default "Calisto Fiscal"). */
+/** Fork Calisto: name and site printed in the DANFSe footer (DANFSE_BRAND / DANFSE_SITE override them). */
 const danfseBrand = (): string =>
-  process.env.DANFSE_BRAND?.trim() || 'Calisto Fiscal';
+  process.env.DANFSE_BRAND?.trim() || 'Calisto - ZapFiscal';
+const danfseSite = (): string =>
+  process.env.DANFSE_SITE?.trim() || 'www.calistoai.com.br';
+
+/** Footer: brand logo on the left, the generator line and the site centred. */
+function drawFooter(doc: Doc, brand: string, site: string): void {
+  doc.image(BRAND_LOGO, cm(0.5), cm(PAGE_H - 1.12), { height: cm(0.85) });
+  doc.fillColor(FAINT).font('regular').fontSize(6);
+  doc.text(
+    `DANFSe gerado por ${brand} - documento auxiliar da NFS-e`,
+    cm(0.3),
+    cm(PAGE_H - 0.92),
+    { width: cm(FULL_W), align: 'center', lineBreak: false },
+  );
+  if (site) {
+    doc.fillColor(INK).font('bold').fontSize(7);
+    const url = /^https?:\/\//.test(site) ? site : `https://${site}`;
+    doc.text(site, cm(0.3), cm(PAGE_H - 0.62), {
+      width: cm(FULL_W),
+      align: 'center',
+      lineBreak: false,
+      link: url,
+    });
+  }
+}
 
 export async function renderDanfse(view: DanfseView): Promise<Buffer> {
   const brand = danfseBrand();
@@ -351,16 +377,7 @@ export async function renderDanfse(view: DanfseView): Promise<Buffer> {
     Math.max(infoNeed, 2.2),
   );
 
-  doc.fillColor(FAINT).font('regular').fontSize(6);
-  doc.text(
-    `DANFSe gerado por ${brand} - documento auxiliar da NFS-e`,
-    cm(0.3),
-    cm(PAGE_H - 0.7),
-    {
-      width: cm(FULL_W),
-      align: 'center',
-    },
-  );
+  drawFooter(doc, brand, danfseSite());
   if (view.header.watermark) drawWatermark(doc, view.header.watermark);
   doc.end();
   return done;
